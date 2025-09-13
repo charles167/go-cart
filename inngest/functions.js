@@ -8,14 +8,13 @@ export const syncUserCreation = inngest.createFunction(
   async ({ event }) => {
     const { data } = event;
 
-    // Get the first email address safely
-    const email =
-      data.email_addresses?.[0]?.email_address || `${data.id}@no-email.com`;
+    // safely get email
+    const email = data.email_addresses?.[0]?.email_address ?? null;
 
     await prisma.user.create({
       data: {
         id: data.id,
-        email, // ✅ correct field
+        email, // ✅ correct
         name: `${data.first_name ?? ""} ${data.last_name ?? ""}`.trim(),
         image: data.image_url,
       },
@@ -30,8 +29,7 @@ export const syncUserUpdation = inngest.createFunction(
   async ({ event }) => {
     const { data } = event;
 
-    const email =
-      data.email_addresses?.[0]?.email_address || `${data.id}@no-email.com`;
+    const email = data.email_addresses?.[0]?.email_address ?? null;
 
     await prisma.user.update({
       where: {
@@ -60,3 +58,23 @@ export const syncUserDeletion = inngest.createFunction(
     });
   }
 );
+
+
+
+
+// Inngest Function to delete coupon on expiry 
+export const deleteCouponOnExpiry = inngest.createFunction(
+  {id:'delete-coupon-on-expriry'},
+  { event : "app/coupon.expied"},
+  async ({ event, step}) =>{
+    const {data} = event
+    const expiryDate = new Date (data.expires_at)
+    await step.sleepUntil('wait-for-expirty',expiryDate)
+
+    await step.run ('delete-coupon-from-database', async () =>{
+      await prisma.coupon.delete({
+        where: {code:data.code}
+      })
+    })
+  }
+)
