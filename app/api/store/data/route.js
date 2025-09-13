@@ -1,7 +1,6 @@
 import prisma from "@/lib/prisma"
 import { NextResponse } from "next/server"
 
-// Get store info & products
 export async function GET(request) {
   try {
     // Get store username from query params
