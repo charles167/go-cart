@@ -61,6 +61,8 @@ export const syncUserDeletion = inngest.createFunction(
 
 
 
+
+// Inngest Function to delete coupon on expiry 
 export const deleteCouponOnExpiry = inngest.createFunction(
   { id: "delete-coupon-on-expiry" },
   { event: "app/coupon.expired" },
@@ -72,11 +74,20 @@ export const deleteCouponOnExpiry = inngest.createFunction(
     // Wait until expiry date
     await step.sleepUntil("wait-for-expiry", expiryDate);
 
-    // Delete coupon from database
+    // Delete coupon from database safely
     await step.run("delete-coupon-from-database", async () => {
-      await prisma.coupon.delete({
-        where: { code: data.code },
-      });
+      try {
+        await prisma.coupon.delete({
+          where: { code: data.code },
+        });
+      } catch (err) {
+        if (err.code === "P2025") {
+          // P2025 = Record not found
+          console.warn(`Coupon with code ${data.code} already deleted.`);
+        } else {
+          throw err;
+        }
+      }
     });
   }
 );
