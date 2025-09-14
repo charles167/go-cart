@@ -23,9 +23,9 @@ try {
     });
 
     if (!store) {
-        return NextResponse.json({ error: "Store not found" }, { status: 404 });
+        return NextResponse.json({ error: "Store not found" }, { status: 400 });
     }
-    return NextResponse.json({ store }, { status: 200 });
+    return NextResponse.json({ store });
         
     
 } catch (error) {
