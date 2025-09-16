@@ -3,26 +3,19 @@ import { getAuth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-  apiVersion: "2024-06-20",
-});
-
+// ========================
+// POST /api/orders → Place an order
+// ========================
 export async function POST(request) {
   try {
-    // 🔹 Clerk auth (safe)
-    let userId;
-    try {
-      ({ userId } = getAuth(request));
-    } catch (err) {
-      return NextResponse.json({ error: "not authorized" }, { status: 401 });
-    }
+    const { userId, has } = getAuth(request);
     if (!userId) {
       return NextResponse.json({ error: "not authorized" }, { status: 401 });
     }
 
     const { addressId, items, couponCode, paymentMethod } = await request.json();
 
-    if (!addressId || !paymentMethod || !items?.length) {
+    if (!addressId || !paymentMethod || !items || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: "missing order details." }, { status: 400 });
     }
 
@@ -34,9 +27,18 @@ export async function POST(request) {
         return NextResponse.json({ error: "Coupon not found" }, { status: 400 });
       }
 
-      const previousOrders = await prisma.order.findMany({ where: { userId } });
-      if (coupon.forNewUser && previousOrders.length > 0) {
-        return NextResponse.json({ error: "Coupon valid for new users only" }, { status: 400 });
+      // New user coupon
+      if (coupon.forNewUser) {
+        const orders = await prisma.order.findMany({ where: { userId } });
+        if (orders.length > 0) {
+          return NextResponse.json({ error: "Coupon valid for new users only" }, { status: 400 });
+        }
+      }
+
+      // Member coupon
+      const isPlusPlan = has({ plan: "plus" });
+      if (coupon.forMember && !isPlusPlan) {
+        return NextResponse.json({ error: "Coupon valid for members only" }, { status: 400 });
       }
     }
 
@@ -54,9 +56,10 @@ export async function POST(request) {
     }
 
     let orderIds = [];
-    let totalAmount = 0;
+    let isShippingFeeAdded = false;
+    let fullAmount = 0;
 
-    // 🔹 Create orders per store
+    // 🔹 Create orders
     for (const [storeId, sellerItems] of ordersByStore.entries()) {
       let total = sellerItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
@@ -64,10 +67,12 @@ export async function POST(request) {
         total -= (total * coupon.discount) / 100;
       }
 
-      // Apply one-time shipping fee
-      if (totalAmount === 0) {
-        total += 5;
+      if (!has({ plan: "plus" }) && !isShippingFeeAdded) {
+        total += 5; // flat shipping fee
+        isShippingFeeAdded = true;
       }
+
+      fullAmount += total;
 
       const order = await prisma.order.create({
         data: {
@@ -77,6 +82,7 @@ export async function POST(request) {
           total: parseFloat(total.toFixed(2)),
           paymentMethod,
           isCouponUsed: !!coupon,
+          couponCode: coupon ? coupon.code : null, // store only code
           orderItems: {
             create: sellerItems.map((item) => ({
               productId: item.id,
@@ -88,12 +94,12 @@ export async function POST(request) {
       });
 
       orderIds.push(order.id);
-      totalAmount += total;
     }
 
-    // 🔹 Stripe Checkout
+    // 🔹 Stripe Payment
     if (paymentMethod === "STRIPE") {
-      const origin = request.headers.get("origin");
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
+      const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
 
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ["card"],
@@ -102,12 +108,12 @@ export async function POST(request) {
             price_data: {
               currency: "usd",
               product_data: { name: "Order" },
-              unit_amount: Math.round(totalAmount * 100),
+              unit_amount: Math.round(fullAmount * 100),
             },
             quantity: 1,
           },
         ],
-        expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+        expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // 30 mins
         mode: "payment",
         success_url: `${origin}/loading?nextUrl=orders`,
         cancel_url: `${origin}/cart`,
@@ -124,12 +130,38 @@ export async function POST(request) {
     // 🔹 Clear the cart
     await prisma.user.update({
       where: { id: userId },
-      data: { cart: { set: [] } }, // or `cart: {}` depending on schema
+      data: { cart: { set: [] } },
     });
 
     return NextResponse.json({ message: "Orders placed successfully", orderIds });
   } catch (error) {
-    console.error("Order error:", error);
+    console.error(error);
+    return NextResponse.json({ error: error.message || "Something went wrong" }, { status: 400 });
+  }
+}
+
+// ========================
+// GET /api/orders → Fetch user’s orders
+// ========================
+export async function GET(request) {
+  try {
+    const { userId } = getAuth(request);
+    if (!userId) {
+      return NextResponse.json({ error: "not authorized" }, { status: 401 });
+    }
+
+    const orders = await prisma.order.findMany({
+      where: { userId },
+      include: {
+        orderItems: { include: { product: true } },
+        address: true, // ⚠️ Check your Prisma schema relation name!
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json(orders);
+  } catch (error) {
+    console.error(error);
     return NextResponse.json({ error: error.message || "Something went wrong" }, { status: 400 });
   }
 }
