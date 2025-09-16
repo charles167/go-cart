@@ -7,19 +7,22 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
   apiVersion: "2024-06-20",
 });
 
-// ========================
-// POST /api/orders → Place an order
-// ========================
 export async function POST(request) {
   try {
-    const { userId } = getAuth(request);
+    // 🔹 Clerk auth (safe)
+    let userId;
+    try {
+      ({ userId } = getAuth(request));
+    } catch (err) {
+      return NextResponse.json({ error: "not authorized" }, { status: 401 });
+    }
     if (!userId) {
       return NextResponse.json({ error: "not authorized" }, { status: 401 });
     }
 
     const { addressId, items, couponCode, paymentMethod } = await request.json();
 
-    if (!addressId || !paymentMethod || !items || !Array.isArray(items) || items.length === 0) {
+    if (!addressId || !paymentMethod || !items?.length) {
       return NextResponse.json({ error: "missing order details." }, { status: 400 });
     }
 
@@ -31,8 +34,8 @@ export async function POST(request) {
         return NextResponse.json({ error: "Coupon not found" }, { status: 400 });
       }
 
-      const orders = await prisma.order.findMany({ where: { userId } });
-      if (coupon.forNewUser && orders.length > 0) {
+      const previousOrders = await prisma.order.findMany({ where: { userId } });
+      if (coupon.forNewUser && previousOrders.length > 0) {
         return NextResponse.json({ error: "Coupon valid for new users only" }, { status: 400 });
       }
     }
@@ -53,7 +56,7 @@ export async function POST(request) {
     let orderIds = [];
     let totalAmount = 0;
 
-    // 🔹 Create orders
+    // 🔹 Create orders per store
     for (const [storeId, sellerItems] of ordersByStore.entries()) {
       let total = sellerItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
@@ -61,7 +64,7 @@ export async function POST(request) {
         total -= (total * coupon.discount) / 100;
       }
 
-      // Example flat shipping fee (apply only once)
+      // Apply one-time shipping fee
       if (totalAmount === 0) {
         total += 5;
       }
@@ -121,12 +124,12 @@ export async function POST(request) {
     // 🔹 Clear the cart
     await prisma.user.update({
       where: { id: userId },
-      data: { cart: { set: [] } },
+      data: { cart: { set: [] } }, // or `cart: {}` depending on schema
     });
 
     return NextResponse.json({ message: "Orders placed successfully", orderIds });
   } catch (error) {
-    console.error(error);
+    console.error("Order error:", error);
     return NextResponse.json({ error: error.message || "Something went wrong" }, { status: 400 });
   }
 }
