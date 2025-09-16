@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic"; // ⬅️ Important
+
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
@@ -17,7 +19,6 @@ export async function POST(request) {
       process.env.STRIPE_WEBHOOK_SECRET
     );
 
-    // Handle payment intents
     const handlePaymentIntent = async (paymentIntentId, isPaid) => {
       const sessions = await stripe.checkout.sessions.list({
         payment_intent: paymentIntentId,
@@ -27,13 +28,11 @@ export async function POST(request) {
       if (!sessions.data.length) return;
 
       const { orderIds, userId, appId } = sessions.data[0].metadata;
-
       if (appId !== "gocart") return;
 
       const orderIdsArray = orderIds.split(",");
 
       if (isPaid) {
-        // Mark orders as paid
         await Promise.all(
           orderIdsArray.map((orderId) =>
             prisma.order.update({
@@ -43,13 +42,11 @@ export async function POST(request) {
           )
         );
 
-        // Clear cart
         await prisma.user.update({
           where: { id: userId },
-          data: { cart: { set: [] } }, // adjust based on schema
+          data: { cart: { set: [] } },
         });
       } else {
-        // Delete failed orders
         await Promise.all(
           orderIdsArray.map((orderId) =>
             prisma.order.delete({ where: { id: orderId } })
@@ -76,7 +73,6 @@ export async function POST(request) {
   }
 }
 
-// Disable body parsing (important for Stripe signature)
 export const config = {
   api: { bodyParser: false },
 };
