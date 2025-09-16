@@ -17,7 +17,7 @@ export async function POST(request) {
       process.env.STRIPE_WEBHOOK_SECRET
     );
 
-    // Handler for payment intents
+    // Handle payment intents
     const handlePaymentIntent = async (paymentIntentId, isPaid) => {
       const sessions = await stripe.checkout.sessions.list({
         payment_intent: paymentIntentId,
@@ -25,6 +25,7 @@ export async function POST(request) {
       });
 
       if (!sessions.data.length) return;
+
       const { orderIds, userId, appId } = sessions.data[0].metadata;
 
       if (appId !== "gocart") return;
@@ -32,7 +33,7 @@ export async function POST(request) {
       const orderIdsArray = orderIds.split(",");
 
       if (isPaid) {
-        // ✅ Mark orders as paid
+        // Mark orders as paid
         await Promise.all(
           orderIdsArray.map((orderId) =>
             prisma.order.update({
@@ -42,48 +43,40 @@ export async function POST(request) {
           )
         );
 
-        // ✅ Clear cart
+        // Clear cart
         await prisma.user.update({
           where: { id: userId },
-          data: { cart: { set: [] } }, // depends on your schema
+          data: { cart: { set: [] } }, // adjust based on schema
         });
       } else {
-        // ❌ Delete orders on failed payment
+        // Delete failed orders
         await Promise.all(
           orderIdsArray.map((orderId) =>
-            prisma.order.delete({
-              where: { id: orderId },
-            })
+            prisma.order.delete({ where: { id: orderId } })
           )
         );
       }
     };
 
-    // Handle event types
     switch (event.type) {
       case "payment_intent.succeeded":
         await handlePaymentIntent(event.data.object.id, true);
         break;
-
       case "payment_intent.payment_failed":
         await handlePaymentIntent(event.data.object.id, false);
         break;
-
       default:
         console.log("Unhandled event type:", event.type);
     }
 
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error(error);
-    return NextResponse.json(
-      { error: error.message },
-      { status: 400 }
-    );
+    console.error("Stripe Webhook Error:", error.message);
+    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 }
 
-// Important: disable body parsing for Stripe webhook
+// Disable body parsing (important for Stripe signature)
 export const config = {
   api: { bodyParser: false },
 };
