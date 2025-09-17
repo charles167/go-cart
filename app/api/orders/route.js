@@ -74,24 +74,25 @@ export async function POST(request) {
 
       fullAmount += total;
 
-      const order = await prisma.order.create({
-        data: {
-          userId,
-          storeId,
-          addressId,
-          total: parseFloat(total.toFixed(2)),
-          paymentMethod,
-          isCouponUsed: !!coupon,
-          couponCode: coupon ? coupon.code : null, // store only code
-          orderItems: {
-            create: sellerItems.map((item) => ({
-              productId: item.id,
-              quantity: item.quantity,
-              price: item.price,
-            })),
-          },
-        },
-      });
+   const order = await prisma.order.create({
+  data: {
+    userId,
+    storeId,
+    addressId,
+    total: parseFloat(total.toFixed(2)),
+    paymentMethod,
+    isCouponUsed: !!coupon,
+    coupon: coupon ? { code: coupon.code, discount: coupon.discount } : {}, // 👈 store as JSON
+    orderItems: {
+      create: sellerItems.map((item) => ({
+        productId: item.id,
+        quantity: item.quantity,
+        price: item.price,
+      })),
+    },
+  },
+});
+
 
       orderIds.push(order.id);
     }
