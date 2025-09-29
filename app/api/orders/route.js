@@ -1,16 +1,19 @@
 import prisma from "@/lib/prisma";
-import { getAuth } from "@clerk/nextjs/server";
+import { getAuth, currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
-// ========================
-// POST /api/orders → Place an order
-// ========================
 export async function POST(request) {
   try {
     const { userId, has } = getAuth(request);
     if (!userId) {
       return NextResponse.json({ error: "not authorized" }, { status: 401 });
+    }
+
+    const user = await currentUser();
+    const userEmail = user?.emailAddresses?.[0]?.emailAddress;
+    if (!userEmail) {
+      return NextResponse.json({ error: "User email not found" }, { status: 400 });
     }
 
     const { addressId, items, couponCode, paymentMethod } = await request.json();
@@ -19,23 +22,19 @@ export async function POST(request) {
       return NextResponse.json({ error: "missing order details." }, { status: 400 });
     }
 
-    // 🔹 Validate coupon
+    // 🔹 Validate coupon (same as your code) ...
     let coupon = null;
     if (couponCode) {
       coupon = await prisma.coupon.findUnique({ where: { code: couponCode } });
       if (!coupon) {
         return NextResponse.json({ error: "Coupon not found" }, { status: 400 });
       }
-
-      // New user coupon
       if (coupon.forNewUser) {
         const orders = await prisma.order.findMany({ where: { userId } });
         if (orders.length > 0) {
           return NextResponse.json({ error: "Coupon valid for new users only" }, { status: 400 });
         }
       }
-
-      // Member coupon
       const isPlusPlan = has({ plan: "plus" });
       if (coupon.forMember && !isPlusPlan) {
         return NextResponse.json({ error: "Coupon valid for members only" }, { status: 400 });
@@ -74,30 +73,31 @@ export async function POST(request) {
 
       fullAmount += total;
 
-   const order = await prisma.order.create({
-  data: {
-    userId,
-    storeId,
-    addressId,
-    total: parseFloat(total.toFixed(2)),
-    paymentMethod,
-    isCouponUsed: !!coupon,
-    coupon: coupon ? { code: coupon.code, discount: coupon.discount } : {}, // 👈 store as JSON
-    orderItems: {
-      create: sellerItems.map((item) => ({
-        productId: item.id,
-        quantity: item.quantity,
-        price: item.price,
-      })),
-    },
-  },
-});
-
+      const order = await prisma.order.create({
+        data: {
+          userId,
+          storeId,
+          addressId,
+          total: parseFloat(total.toFixed(2)),
+          paymentMethod,
+          isCouponUsed: !!coupon,
+          coupon: coupon ? { code: coupon.code, discount: coupon.discount } : {},
+          orderItems: {
+            create: sellerItems.map((item) => ({
+              productId: item.id,
+              quantity: item.quantity,
+              price: item.price,
+            })),
+          },
+        },
+      });
 
       orderIds.push(order.id);
     }
 
-    // 🔹 Stripe Payment
+    // =============================
+    // 🔹 STRIPE Payment
+    // =============================
     if (paymentMethod === "STRIPE") {
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
       const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
@@ -114,7 +114,7 @@ export async function POST(request) {
             quantity: 1,
           },
         ],
-        expires_at: Math.floor(Date.now() / 1000) + 30 * 60, // 30 mins
+        expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
         mode: "payment",
         success_url: `${origin}/loading?nextUrl=orders`,
         cancel_url: `${origin}/cart`,
@@ -128,39 +128,47 @@ export async function POST(request) {
       return NextResponse.json({ session });
     }
 
-    // 🔹 Clear the cart
+    // =============================
+    // 🔹 PAYSTACK Payment
+    // =============================
+    if (paymentMethod === "PAYSTACK") {
+      const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
+
+      const response = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: userEmail,
+          amount: Math.round(fullAmount * 100), // kobo
+          callback_url: `${origin}/verify`, // route to verify payment
+          metadata: {
+            orderIds,
+            userId,
+            appId: "gocart",
+          },
+        }),
+      });
+
+      const data = await response.json();
+      if (!data.status) {
+        return NextResponse.json({ error: "Paystack initialization failed", details: data }, { status: 400 });
+      }
+
+      return NextResponse.json({ authorization_url: data.data.authorization_url });
+    }
+
+    // =============================
+    // Default → Cash on delivery
+    // =============================
     await prisma.user.update({
       where: { id: userId },
       data: { cart: { set: [] } },
     });
 
     return NextResponse.json({ message: "Orders placed successfully", orderIds });
-  } catch (error) {
-    console.error(error);
-    return NextResponse.json({ error: error.message || "Something went wrong" }, { status: 400 });
-  }
-}
-
-// ========================
-// GET /api/orders → Fetch user’s orders
-// ========================
-export async function GET(request) {
-  try {
-    const { userId } = getAuth(request);
-    if (!userId) {
-      return NextResponse.json({ error: "not authorized" }, { status: 401 });
-    }
-
-    const orders = await prisma.order.findMany({
-      where: { userId },
-      include: {
-        orderItems: { include: { product: true } },
-        address: true, // ⚠️ Check your Prisma schema relation name!
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return NextResponse.json(orders);
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: error.message || "Something went wrong" }, { status: 400 });
