@@ -7,8 +7,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 const outfit = Outfit({ subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata = {
-    title: "GoCart. - Shop smarter",
-    description: "GoCart. - Shop smarter",
+    title: "OTASHOP - Nigeria's #1 Online Marketplace",
+    description: "Shop the best deals on electronics, fashion, beauty, and more. Fast delivery across Nigeria. Secure payments with Paystack.",
 };
 
 export default function RootLayout({ children }) {

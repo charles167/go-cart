@@ -31,7 +31,7 @@ export async function GET(req) {
     const { metadata, status: paymentStatus } = data.data;
     const { orderIds, userId, appId } = metadata || {};
 
-    if (appId !== "gocart" || !orderIds || !userId) {
+    if (appId !== "otashop" || !orderIds || !userId) {
       return NextResponse.json(
         { error: "Invalid metadata in payment verification" },
         { status: 400 }

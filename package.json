@@ -1,5 +1,5 @@
 {
-  "name": "gocart",
+  "name": "otashop",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -28,12 +28,13 @@
     "react-hot-toast": "^2.5.2",
     "react-redux": "^9.2.0",
     "recharts": "^3.1.2",
-    "stripe": "^18.5.0",
     "ws": "^8.18.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/ws": "^8.18.1",
+    "eslint": "9.39.1",
+    "eslint-config-next": "16.0.3",
     "prisma": "^6.16.0",
     "tailwindcss": "^4"
   }

@@ -15,8 +15,17 @@
     button {
         cursor: pointer;
     }
+    
+    body {
+        @apply bg-white;
+    }
 }
 
 .no-scrollbar::-webkit-scrollbar {
     display: none;
+}
+
+/* Premium gradient text */
+.gradient-text {
+    @apply bg-gradient-to-r from-purple-600 via-pink-600 to-orange-500 bg-clip-text text-transparent;
 }

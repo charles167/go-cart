@@ -1,11 +1,10 @@
 import prisma from "@/lib/prisma";
-import { getAuth, currentUser } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import Stripe from "stripe";
 
 export async function POST(request) {
   try {
-    const { userId, has } = getAuth(request);
+    const { userId, has } = await auth();
     if (!userId) {
       return NextResponse.json({ error: "not authorized" }, { status: 401 });
     }
@@ -96,39 +95,6 @@ export async function POST(request) {
     }
 
     // =============================
-    // 🔹 STRIPE Payment
-    // =============================
-    if (paymentMethod === "STRIPE") {
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: "2024-06-20" });
-      const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL;
-
-      const session = await stripe.checkout.sessions.create({
-        payment_method_types: ["card"],
-        line_items: [
-          {
-            price_data: {
-              currency: "usd",
-              product_data: { name: "Order" },
-              unit_amount: Math.round(fullAmount * 100),
-            },
-            quantity: 1,
-          },
-        ],
-        expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-        mode: "payment",
-        success_url: `${origin}/loading?nextUrl=orders`,
-        cancel_url: `${origin}/cart`,
-        metadata: {
-          orderIds: orderIds.join(","),
-          userId,
-          appId: "gocart",
-        },
-      });
-
-      return NextResponse.json({ session });
-    }
-
-    // =============================
     // 🔹 PAYSTACK Payment
     // =============================
     if (paymentMethod === "PAYSTACK") {
@@ -147,7 +113,7 @@ export async function POST(request) {
           metadata: {
             orderIds,
             userId,
-            appId: "gocart",
+            appId: "otashop",
           },
         }),
       });
@@ -172,5 +138,38 @@ export async function POST(request) {
   } catch (error) {
     console.error(error);
     return NextResponse.json({ error: error.message || "Something went wrong" }, { status: 400 });
+  }
+}
+
+// GET - Fetch user orders
+export async function GET(request) {
+  try {
+    const { userId } = await auth();
+    
+    if (!userId) {
+      return NextResponse.json({ error: "not authorized" }, { status: 401 });
+    }
+
+    const orders = await prisma.order.findMany({
+      where: { userId },
+      include: {
+        orderItems: {
+          include: {
+            product: true,
+          },
+        },
+        address: true,
+        store: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json({ orders });
+  } catch (error) {
+    console.error("GET /api/orders error:", error);
+    return NextResponse.json({ 
+      error: error.message || "Something went wrong",
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    }, { status: 500 });
   }
 }

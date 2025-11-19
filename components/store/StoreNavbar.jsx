@@ -8,17 +8,16 @@ const StoreNavbar = () => {
 
 
     return (
-        <div className="flex items-center justify-between px-12 py-3 border-b border-slate-200 transition-all">
-            <Link href="/" className="relative text-4xl font-semibold text-slate-700">
-                <span className="text-green-600">go</span>cart<span className="text-green-600 text-5xl leading-0">.</span>
-                <p className="absolute text-xs font-semibold -top-1 -right-11 px-3 p-0.5 rounded-full flex items-center gap-2 text-white bg-green-500">
+        <div className="sticky top-0 z-50 flex items-center justify-between px-6 sm:px-12 py-4 border-b border-orange-100 bg-white shadow-sm transition-all">
+            <Link href="/" className="relative text-3xl sm:text-4xl font-bold">
+                <span className="gradient-text">OTASHOP</span>
+                <p className="absolute text-xs font-semibold -top-1 -right-14 px-3 py-1 rounded-full flex items-center gap-2 text-white bg-gradient-to-r from-orange-500 to-pink-500 shadow-lg">
                     Store
                 </p>
             </Link>
-            <div className="flex items-center gap-3">
-                <p>Hi, {user?.firstName}</p>
+            <div className="flex items-center gap-4">
+                <p className="text-slate-700 font-medium">Hi, <span className="text-orange-600">{user?.firstName}</span></p>
                 <UserButton/>
-
             </div>
         </div>
     )
