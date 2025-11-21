@@ -42,7 +42,16 @@ function VerifyContent() {
 
 export default function VerifyPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-screen"><h1 className="text-xl font-bold">Loading...</h1></div>}>
+    <Suspense fallback={
+        <div className="flex flex-col items-center justify-center h-screen bg-gradient-to-br from-purple-50 via-white to-pink-50">
+            <div className="relative mb-6">
+                <div className='w-16 h-16 rounded-full border-4 border-purple-100 border-t-purple-600 animate-spin'></div>
+                <div className='absolute top-2 left-2 w-12 h-12 rounded-full border-4 border-pink-100 border-t-pink-600 animate-spin' style={{animationDirection: 'reverse'}}></div>
+            </div>
+            <h1 className="text-xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-orange-500 bg-clip-text text-transparent">Verifying Payment...</h1>
+            <p className="text-slate-500 mt-2">Please wait while we confirm your order</p>
+        </div>
+    }>
       <VerifyContent />
     </Suspense>
   );

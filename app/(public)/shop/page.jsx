@@ -1,6 +1,7 @@
 'use client'
 import { Suspense } from "react"
 import ProductCard from "@/components/ProductCard"
+import LoadingCard from "@/components/LoadingCard"
 import { MoveLeftIcon } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSelector } from "react-redux"
@@ -35,7 +36,16 @@ import { useSelector } from "react-redux"
 
 export default function Shop() {
   return (
-    <Suspense fallback={<div>Loading shop...</div>}>
+    <Suspense fallback={
+        <div className="min-h-[70vh] mx-6">
+            <div className="max-w-7xl mx-auto">
+                <div className="h-8 bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200 rounded-full my-6 w-48 animate-shimmer"></div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6 xl:gap-12 mb-32">
+                    <LoadingCard count={8} />
+                </div>
+            </div>
+        </div>
+    }>
       <ShopContent />
     </Suspense>
   );

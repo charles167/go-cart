@@ -194,6 +194,7 @@
 
 'use client';
 import { PlusIcon, SquarePenIcon, XIcon } from 'lucide-react';
+import LoadingSpinner from './LoadingSpinner';
 import React, { useState } from 'react';
 import AddressModal from './AddressModal';
 import { useDispatch, useSelector } from 'react-redux';
@@ -217,12 +218,15 @@ const OrderSummary = ({ totalPrice, items }) => {
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [couponCodeInput, setCouponCodeInput] = useState('');
   const [coupon, setCoupon] = useState(null);
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
 
   // ✅ Apply coupon
   const handleCouponCode = async (event) => {
     event.preventDefault();
     if (!user) return toast.error('Please login to proceed');
 
+    setIsApplyingCoupon(true);
     try {
       const token = await getToken();
       const { data } = await axios.post(
@@ -235,6 +239,8 @@ const OrderSummary = ({ totalPrice, items }) => {
       toast.success('Coupon Applied');
     } catch (error) {
       toast.error(error?.response?.data?.error || error.message);
+    } finally {
+      setIsApplyingCoupon(false);
     }
   };
 
@@ -245,6 +251,7 @@ const OrderSummary = ({ totalPrice, items }) => {
       if (!user) return toast.error('Please login to place an order');
       if (!selectedAddress) return toast.error('Please select an address');
 
+      setIsPlacingOrder(true);
       const token = await getToken();
 
       const orderData = {
@@ -269,6 +276,8 @@ const OrderSummary = ({ totalPrice, items }) => {
       }
     } catch (error) {
       toast.error(error?.response?.data?.error || error.message);
+    } finally {
+      setIsPlacingOrder(false);
     }
   };
 
@@ -365,9 +374,13 @@ const OrderSummary = ({ totalPrice, items }) => {
               type="text"
               placeholder='Coupon Code'
               className='border border-slate-400 p-1.5 rounded w-full outline-none'
+              disabled={isApplyingCoupon}
             />
-            <button className='bg-slate-600 text-white px-3 rounded hover:bg-slate-800 active:scale-95 transition-all'>
-              Apply
+            <button 
+              type="submit"
+              disabled={isApplyingCoupon}
+              className='bg-slate-600 text-white px-3 rounded hover:bg-slate-800 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 min-w-[80px] justify-center'>
+              {isApplyingCoupon ? <LoadingSpinner size="sm" /> : 'Apply'}
             </button>
           </form>
         ) : (
@@ -392,9 +405,17 @@ const OrderSummary = ({ totalPrice, items }) => {
       {/* Place Order */}
       <button
         onClick={handlePlaceOrder}
-        className='w-full bg-slate-700 text-white py-2.5 rounded hover:bg-slate-900 active:scale-95 transition-all'
+        disabled={isPlacingOrder}
+        className='w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white py-3 rounded-lg font-semibold shadow-lg hover:shadow-xl active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2'
       >
-        Place Order
+        {isPlacingOrder ? (
+          <>
+            <LoadingSpinner size="sm" />
+            <span>Processing...</span>
+          </>
+        ) : (
+          'Place Order'
+        )}
       </button>
 
       {showAddressModal && <AddressModal setShowAddressModal={setShowAddressModal} />}
